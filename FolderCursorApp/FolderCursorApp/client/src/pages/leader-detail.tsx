@@ -82,11 +82,13 @@ export default function LeaderDetail() {
                     <Badge>Leader</Badge>
                   </div>
                   {avgRating > 0 && (
-                    <div className="flex items-center gap-1 text-sm">
-                      <Star className="h-4 w-4 fill-yellow-400 text-yellow-400" />
-                      <span className="font-semibold">{avgRating.toFixed(1)}</span>
-                      <span className="text-muted-foreground">
-                        ({feedback?.totalReviews || 0} 리뷰)
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1 bg-yellow-100 dark:bg-yellow-900 px-3 py-1 rounded-full">
+                        <Star className="h-5 w-5 fill-yellow-500 text-yellow-500" />
+                        <span className="font-bold text-lg">{avgRating.toFixed(1)}</span>
+                      </div>
+                      <span className="text-sm text-muted-foreground">
+                        ({feedback?.totalReviews || 0}개의 리뷰)
                       </span>
                     </div>
                   )}
@@ -110,26 +112,64 @@ export default function LeaderDetail() {
                 {leader.bio && (
                   <p className="text-muted-foreground">{leader.bio}</p>
                 )}
+
+                {leader.spokenLanguages && (leader.spokenLanguages as string[]).length > 0 && (
+                  <div>
+                    <p className="text-sm font-semibold mb-2 flex items-center gap-2">
+                      <Globe className="h-4 w-4" />
+                      구사 가능 언어
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {(leader.spokenLanguages as string[]).map((lang) => {
+                        const level = (leader.languageLevels as Record<string, string>)?.[lang];
+                        return (
+                          <Badge key={lang} variant="secondary" className="text-sm">
+                            {LANGUAGES[lang as keyof typeof LANGUAGES]}
+                            {level && ` (${LANGUAGE_LEVELS[level as keyof typeof LANGUAGE_LEVELS]})`}
+                          </Badge>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </CardContent>
         </Card>
 
-        {leader.spokenLanguages && (leader.spokenLanguages as string[]).length > 0 && (
+        {avgRating > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Globe className="h-5 w-5" />
-                구사 가능 언어
-              </CardTitle>
+              <CardTitle>평가 점수</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="flex flex-wrap gap-2">
-                {(leader.spokenLanguages as string[]).map((lang) => (
-                  <Badge key={lang} variant="secondary">
-                    {LANGUAGES[lang as keyof typeof LANGUAGES]}
-                  </Badge>
-                ))}
+              <div className="grid md:grid-cols-3 gap-4">
+                <div className="text-center p-4 bg-accent/50 rounded-lg">
+                  <div className="text-3xl font-bold text-primary mb-1">
+                    {avgRating.toFixed(1)}
+                  </div>
+                  <div className="text-sm text-muted-foreground">평균 평점</div>
+                  <div className="flex justify-center mt-2">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <Star 
+                        key={star} 
+                        className={`h-4 w-4 ${star <= avgRating ? 'fill-yellow-500 text-yellow-500' : 'text-gray-300'}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <div className="text-center p-4 bg-accent/50 rounded-lg">
+                  <div className="text-3xl font-bold text-primary mb-1">
+                    {feedback?.totalReviews || 0}
+                  </div>
+                  <div className="text-sm text-muted-foreground">총 리뷰 수</div>
+                </div>
+                <div className="text-center p-4 bg-accent/50 rounded-lg">
+                  <div className="text-3xl font-bold text-primary mb-1">
+                    {hostedEvents?.length || 0}
+                  </div>
+                  <div className="text-sm text-muted-foreground">진행한 이벤트</div>
+                </div>
               </div>
             </CardContent>
           </Card>

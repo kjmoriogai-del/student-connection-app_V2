@@ -1,10 +1,15 @@
 import { useParams, useLocation } from "wouter";
+import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Calendar, MapPin, Users, ArrowLeft, Clock } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Slider } from "@/components/ui/slider";
+import { Calendar, MapPin, Users, ArrowLeft, Clock, Star } from "lucide-react";
 import { Link } from "wouter";
 import type { Event, User as UserType } from "@shared/schema";
 import { LANGUAGES, LANGUAGE_LEVELS } from "@/lib/constants";
@@ -20,6 +25,13 @@ export default function EventDetail() {
   const [, navigate] = useLocation();
   const { user } = useAuth();
   const { toast } = useToast();
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [feedbackData, setFeedbackData] = useState({
+    languageLearningScore: 3,
+    culturalExchangeScore: 3,
+    leaderPreparationScore: 3,
+    comment: "",
+  });
 
   const { data: event, isLoading } = useQuery<Event>({
     queryKey: ["/api/events", id],
@@ -35,6 +47,11 @@ export default function EventDetail() {
     enabled: !!id,
   });
 
+  const { data: feedbackStatus } = useQuery<any>({
+    queryKey: ["/api/events", id, "can-feedback"],
+    enabled: !!id,
+  });
+
   const joinMutation = useMutation({
     mutationFn: async () => {
       await apiRequest("POST", `/api/events/${id}/join`, {});
@@ -44,6 +61,38 @@ export default function EventDetail() {
       toast({
         title: "신청 완료",
         description: "이벤트 참가 신청이 완료되었습니다. 리더의 승인을 기다려주세요.",
+      });
+    },
+    onError: (error: Error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "오류",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const submitFeedbackMutation = useMutation({
+    mutationFn: async (data: typeof feedbackData) => {
+      await apiRequest("POST", `/api/events/${id}/feedback`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/events", id, "can-feedback"] });
+      setIsFeedbackOpen(false);
+      toast({
+        title: "피드백 제출 완료",
+        description: "소중한 피드백 감사합니다!",
       });
     },
     onError: (error: Error) => {
@@ -203,7 +252,7 @@ export default function EventDetail() {
         )}
 
         <Card>
-          <CardContent className="pt-6">
+          <CardContent className="pt-6 space-y-3">
             {user?.id === event.hostId ? (
               <Link href={`/leader/events/${id}`}>
                 <Button className="w-full" data-testid="button-manage-event">
@@ -223,6 +272,95 @@ export default function EventDetail() {
               >
                 {joinMutation.isPending ? "신청 중..." : "참가 신청하기"}
               </Button>
+            )}
+
+            {feedbackStatus?.canFeedback && (
+              <Dialog open={isFeedbackOpen} onOpenChange={setIsFeedbackOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline" className="w-full" data-testid="button-feedback">
+                    <Star className="mr-2 h-4 w-4" />
+                    이벤트 평가하기
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-2xl">
+                  <DialogHeader>
+                    <DialogTitle>이벤트 피드백</DialogTitle>
+                    <DialogDescription>
+                      이벤트는 종료 후 24시간 이내에만 평가할 수 있습니다
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-6">
+                    <div className="space-y-2">
+                      <Label>언어 학습 기여도: {feedbackData.languageLearningScore}점</Label>
+                      <Slider
+                        value={[feedbackData.languageLearningScore]}
+                        onValueChange={([value]) => setFeedbackData({ ...feedbackData, languageLearningScore: value })}
+                        min={1}
+                        max={5}
+                        step={1}
+                        data-testid="slider-language-learning"
+                      />
+                      <div className="flex justify-between text-xs text-muted-foreground">
+                        <span>매우 낮음</span>
+                        <span>매우 높음</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label>문화 교류 만족도: {feedbackData.culturalExchangeScore}점</Label>
+                      <Slider
+                        value={[feedbackData.culturalExchangeScore]}
+                        onValueChange={([value]) => setFeedbackData({ ...feedbackData, culturalExchangeScore: value })}
+                        min={1}
+                        max={5}
+                        step={1}
+                        data-testid="slider-cultural-exchange"
+                      />
+                      <div className="flex justify-between text-xs text-muted-foreground">
+                        <span>매우 불만족</span>
+                        <span>매우 만족</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label>리더의 준비도 및 성실도: {feedbackData.leaderPreparationScore}점</Label>
+                      <Slider
+                        value={[feedbackData.leaderPreparationScore]}
+                        onValueChange={([value]) => setFeedbackData({ ...feedbackData, leaderPreparationScore: value })}
+                        min={1}
+                        max={5}
+                        step={1}
+                        data-testid="slider-leader-preparation"
+                      />
+                      <div className="flex justify-between text-xs text-muted-foreground">
+                        <span>매우 낮음</span>
+                        <span>매우 높음</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="comment">추가 코멘트 (선택사항)</Label>
+                      <Textarea
+                        id="comment"
+                        value={feedbackData.comment}
+                        onChange={(e) => setFeedbackData({ ...feedbackData, comment: e.target.value })}
+                        placeholder="이벤트에 대한 의견을 자유롭게 작성해주세요"
+                        rows={4}
+                        data-testid="textarea-comment"
+                      />
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <Button
+                      onClick={() => submitFeedbackMutation.mutate(feedbackData)}
+                      disabled={submitFeedbackMutation.isPending}
+                      data-testid="button-submit-feedback"
+                    >
+                      {submitFeedbackMutation.isPending ? "제출 중..." : "피드백 제출"}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
             )}
           </CardContent>
         </Card>
