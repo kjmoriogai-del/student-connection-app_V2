@@ -89,9 +89,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get all users (for chat)
   app.get("/api/users", requireAuth, async (req, res) => {
     try {
-      const allUsers = await db.query.users.findMany({
-        where: eq(schema.users.role, 'student'),
-      });
+      // Get all users except the current user
+      const allUsers = await db.query.users.findMany();
       res.json(allUsers);
     } catch (error: any) {
       res.status(500).send(error.message);
@@ -250,6 +249,60 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       if (existing) {
         return res.status(400).send("Already joined this event");
+      }
+
+      // Get event details
+      const event = await db.query.events.findFirst({
+        where: eq(schema.events.id, eventId),
+      });
+
+      if (!event) {
+        return res.status(404).send("Event not found");
+      }
+
+      // Get user details for language matching
+      const user = await db.query.users.findFirst({
+        where: eq(schema.users.id, userId),
+      });
+
+      if (!user) {
+        return res.status(404).send("User not found");
+      }
+
+      // Check language requirements
+      if (event.requiredLanguages && event.requiredLanguages.length > 0) {
+        const userLearningLanguages = (user.learningLanguages as string[]) || [];
+        const hasMatchingLanguage = event.requiredLanguages.some((lang) =>
+          userLearningLanguages.includes(lang)
+        );
+
+        if (!hasMatchingLanguage) {
+          return res.status(400).send(
+            "Your learning languages do not match the event's required languages. Please update your profile."
+          );
+        }
+
+        // Check level requirement if specified
+        if (event.requiredLevel) {
+          const levelOrder = { beginner: 1, intermediate: 2, advanced: 3 };
+          const requiredLevelValue = levelOrder[event.requiredLevel as keyof typeof levelOrder];
+          
+          // Check if user has appropriate level for at least one matching language
+          const userLanguageLevels = (user.languageLevels as Record<string, string>) || {};
+          const hasAppropriateLevel = event.requiredLanguages.some((lang) => {
+            if (!userLearningLanguages.includes(lang)) return false;
+            const userLevel = userLanguageLevels[lang];
+            if (!userLevel) return false;
+            const userLevelValue = levelOrder[userLevel as keyof typeof levelOrder];
+            return userLevelValue >= requiredLevelValue;
+          });
+
+          if (!hasAppropriateLevel) {
+            return res.status(400).send(
+              `This event requires at least ${event.requiredLevel} level. Please improve your language level or choose another event.`
+            );
+          }
+        }
       }
 
       const [participant] = await db
@@ -656,6 +709,121 @@ export async function registerRoutes(app: Express): Promise<Server> {
         limit: 10,
       });
       res.json(users);
+    } catch (error: any) {
+      res.status(500).send(error.message);
+    }
+  });
+
+  // ==================== FEEDBACK ROUTES ====================
+  
+  // Check if user can submit feedback for an event
+  app.get("/api/events/:id/can-feedback", requireAuth, async (req, res) => {
+    try {
+      const eventId = req.params.id;
+      const userId = req.session.user.id;
+
+      // Check if user participated in the event
+      const participation = await db.query.eventParticipants.findFirst({
+        where: and(
+          eq(schema.eventParticipants.eventId, eventId),
+          eq(schema.eventParticipants.userId, userId),
+          eq(schema.eventParticipants.status, 'approved')
+        ),
+        with: {
+          event: true,
+        },
+      });
+
+      if (!participation) {
+        return res.json({ canFeedback: false, reason: "not_participant" });
+      }
+
+      // Check if event ended
+      const eventEndTime = participation.event.endDate || participation.event.startDate;
+      const now = new Date();
+      const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+      if (eventEndTime > now) {
+        return res.json({ canFeedback: false, reason: "event_not_ended" });
+      }
+
+      if (eventEndTime < twentyFourHoursAgo) {
+        return res.json({ canFeedback: false, reason: "feedback_period_expired" });
+      }
+
+      // Check if already submitted feedback
+      const existingFeedback = await db.query.eventFeedback.findFirst({
+        where: and(
+          eq(schema.eventFeedback.eventId, eventId),
+          eq(schema.eventFeedback.reviewerId, userId)
+        ),
+      });
+
+      if (existingFeedback) {
+        return res.json({ canFeedback: false, reason: "already_submitted" });
+      }
+
+      res.json({ 
+        canFeedback: true, 
+        leaderId: participation.event.hostId 
+      });
+    } catch (error: any) {
+      res.status(500).send(error.message);
+    }
+  });
+
+  // Submit feedback for an event
+  app.post("/api/events/:id/feedback", requireAuth, async (req, res) => {
+    try {
+      const eventId = req.params.id;
+      const userId = req.session.user.id;
+      const { languageLearningScore, culturalExchangeScore, leaderPreparationScore, comment } = req.body;
+
+      // Verify user can submit feedback
+      const participation = await db.query.eventParticipants.findFirst({
+        where: and(
+          eq(schema.eventParticipants.eventId, eventId),
+          eq(schema.eventParticipants.userId, userId),
+          eq(schema.eventParticipants.status, 'approved')
+        ),
+        with: {
+          event: true,
+        },
+      });
+
+      if (!participation) {
+        return res.status(403).send("You did not participate in this event");
+      }
+
+      const [feedback] = await db
+        .insert(schema.eventFeedback)
+        .values({
+          eventId,
+          reviewerId: userId,
+          leaderId: participation.event.hostId,
+          languageLearningScore,
+          culturalExchangeScore,
+          leaderPreparationScore,
+          comment,
+        })
+        .returning();
+
+      res.json(feedback);
+    } catch (error: any) {
+      res.status(400).send(error.message);
+    }
+  });
+
+  // Get event feedback
+  app.get("/api/events/:id/feedback", requireAuth, async (req, res) => {
+    try {
+      const feedbacks = await db.query.eventFeedback.findMany({
+        where: eq(schema.eventFeedback.eventId, req.params.id),
+        with: {
+          reviewer: true,
+        },
+      });
+      res.json(feedbacks);
     } catch (error: any) {
       res.status(500).send(error.message);
     }

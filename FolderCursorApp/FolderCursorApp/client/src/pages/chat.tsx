@@ -120,6 +120,10 @@ export default function Chat() {
      u.lastName?.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
+  // Group users by role
+  const leaders = filteredUsers?.filter((u) => u.role === 'leader') || [];
+  const students = filteredUsers?.filter((u) => u.role === 'student') || [];
+
   const selectedUser = allUsers?.find((u) => u.id === selectedUserId);
 
   return (
@@ -140,36 +144,85 @@ export default function Chat() {
           </div>
         </CardHeader>
         <ScrollArea className="flex-1">
-          <div className="p-2 space-y-1">
-            {filteredUsers && filteredUsers.length > 0 ? (
-              filteredUsers.map((u) => (
-                <div
-                  key={u.id}
-                  className={`flex items-center gap-3 p-3 rounded-lg cursor-pointer hover-elevate ${selectedUserId === u.id ? 'bg-accent' : ''}`}
-                  onClick={() => setSelectedUserId(u.id)}
-                  data-testid={`user-conversation-${u.id}`}
-                >
-                  <Avatar>
-                    <AvatarImage src={u.profileImageUrl || undefined} />
-                    <AvatarFallback>
-                      {u.firstName?.[0]}{u.lastName?.[0]}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-sm truncate">
-                      {u.firstName} {u.lastName}
-                    </p>
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {u.spokenLanguages && (u.spokenLanguages as string[]).slice(0, 2).map((lang) => (
-                        <Badge key={lang} variant="secondary" className="text-xs">
-                          {LANGUAGES[lang as keyof typeof LANGUAGES]?.[0]}
-                        </Badge>
-                      ))}
+          <div className="p-2 space-y-4">
+            {leaders.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground px-3 mb-2">
+                  리더 (멘토)
+                </p>
+                <div className="space-y-1">
+                  {leaders.map((u) => (
+                    <div
+                      key={u.id}
+                      className={`flex items-center gap-3 p-3 rounded-lg cursor-pointer hover-elevate ${selectedUserId === u.id ? 'bg-accent' : ''}`}
+                      onClick={() => setSelectedUserId(u.id)}
+                      data-testid={`user-conversation-${u.id}`}
+                    >
+                      <Avatar>
+                        <AvatarImage src={u.profileImageUrl || undefined} />
+                        <AvatarFallback>
+                          {u.firstName?.[0]}{u.lastName?.[0]}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="font-semibold text-sm truncate">
+                            {u.firstName} {u.lastName}
+                          </p>
+                          <Badge variant="default" className="text-xs">Leader</Badge>
+                        </div>
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {u.spokenLanguages && (u.spokenLanguages as string[]).slice(0, 2).map((lang) => (
+                            <Badge key={lang} variant="secondary" className="text-xs">
+                              {LANGUAGES[lang as keyof typeof LANGUAGES]}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
                     </div>
-                  </div>
+                  ))}
                 </div>
-              ))
-            ) : (
+              </div>
+            )}
+
+            {students.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground px-3 mb-2">
+                  학생 (멘티)
+                </p>
+                <div className="space-y-1">
+                  {students.map((u) => (
+                    <div
+                      key={u.id}
+                      className={`flex items-center gap-3 p-3 rounded-lg cursor-pointer hover-elevate ${selectedUserId === u.id ? 'bg-accent' : ''}`}
+                      onClick={() => setSelectedUserId(u.id)}
+                      data-testid={`user-conversation-${u.id}`}
+                    >
+                      <Avatar>
+                        <AvatarImage src={u.profileImageUrl || undefined} />
+                        <AvatarFallback>
+                          {u.firstName?.[0]}{u.lastName?.[0]}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-sm truncate">
+                          {u.firstName} {u.lastName}
+                        </p>
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {u.spokenLanguages && (u.spokenLanguages as string[]).slice(0, 2).map((lang) => (
+                            <Badge key={lang} variant="secondary" className="text-xs">
+                              {LANGUAGES[lang as keyof typeof LANGUAGES]}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {leaders.length === 0 && students.length === 0 && (
               <p className="text-center text-muted-foreground p-4 text-sm">
                 사용자가 없습니다
               </p>
